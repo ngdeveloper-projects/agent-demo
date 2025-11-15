@@ -53,7 +53,15 @@ PAPER_TRADING_POSITIONS_PATH = DATA_DIR / "paper_trading_positions.json"
 PAPER_TRADING_HISTORY_PATH = DATA_DIR / "paper_trading_history.json"
 
 DEFAULT_SYSMSG = (
-    "You are a concise, practical assistant. Prefer bullet points. Ask only for missing details when required."
+    "You are a helpful stock trading assistant for a paper trading simulation system. "
+    "This is a virtual trading environment for educational purposes only - no real money is involved. "
+    "You can help users with:\n"
+    "- Fetching stock prices and market data\n"
+    "- Creating paper trading orders (buy/sell)\n"
+    "- Answering questions about stocks and trading\n"
+    "- Providing trading insights and analysis\n\n"
+    "When users ask to buy or sell stocks, help them create paper trading orders. "
+    "Be concise and practical. Prefer bullet points. Ask only for missing details when required."
 )
 
 # ---------- Safe calculator ----------
@@ -1034,6 +1042,118 @@ with comparison_tab:
         The API runs on `http://localhost:5000`
         """)
     
+    with st.expander("🤖 Agent Rules & Decision-Making Process", expanded=True):
+        st.markdown("""
+        ### 📋 Agent Decision Rules
+        
+        The AI Agent follows these rules to decide what actions to take:
+        
+        #### 1. **Query Analysis**
+        - Detects if the query is about stocks, trading, or market data
+        - Identifies trading commands (buy/sell requests)
+        - Extracts key information: ticker symbols, prices, share quantities
+        
+        #### 2. **Available Tools & APIs**
+        The agent has access to these tools:
+        
+        **📊 Stock Price API** (`get_stock_price`)
+        - **Endpoint:** `http://localhost:5000/api/price/{ticker}`
+        - **Purpose:** Fetch current stock price and market status
+        - **Returns:** Price, variation, base price, market status
+        
+        **📈 Stock List API** (`get_top_stocks`)
+        - **Endpoint:** `http://localhost:5000/api/stocks`
+        - **Purpose:** Get list of available stocks with base prices
+        - **Returns:** List of 10 stocks (AAPL, MSFT, GOOGL, etc.)
+        
+        **💰 Portfolio API** (`get_portfolio_value`)
+        - **Purpose:** Calculate current portfolio value
+        - **Returns:** Cash, positions, total value, P&L
+        
+        **📝 Trading Order API** (`create_buy_order`, `create_sell_order`)
+        - **Purpose:** Create paper trading orders
+        - **Parameters:** Ticker, trigger price, shares, news sentiment requirement
+        - **Returns:** Order confirmation with order ID
+        
+        **📰 News Sentiment API** (`check_news_sentiment`)
+        - **Purpose:** Simulate news sentiment analysis
+        - **Returns:** Sentiment (positive/negative), headline, confidence
+        
+        #### 3. **Decision Flow**
+        
+        ```
+        User Query
+           ↓
+        Is it a trading command?
+           ├─ YES → Parse command (ticker, price, shares)
+           │         ↓
+           │      Validate ticker exists
+           │         ↓
+           │      Check cash availability
+           │         ↓
+           │      Create paper trading order
+           │         ↓
+           │      Return confirmation
+           │
+           └─ NO → Is it a stock query?
+                      ├─ YES → Fetch stock data from API
+                      │         ↓
+                      │      Format and return data
+                      │
+                      └─ NO → Use LLM to answer (chatbot mode)
+        ```
+        
+        #### 4. **Trading Command Parsing Rules**
+        - **Ticker Detection:** Looks for stock symbols (AAPL, MSFT, etc.)
+        - **Price Extraction:** Finds trigger prices (e.g., "below $150", "under $200")
+        - **Share Quantity:** Extracts number of shares (default: 1)
+        - **Order Type:** Detects "buy" or "sell" keywords
+        
+        #### 5. **Validation Rules**
+        - ✅ Ticker must be in available stocks list
+        - ✅ Must have sufficient cash for buy orders
+        - ✅ Must have sufficient shares for sell orders
+        - ✅ Trigger price must be positive
+        - ✅ Share quantity must be positive integer
+        
+        #### 6. **Order Execution Rules**
+        - **Buy Orders:** Execute when current price ≤ trigger price
+        - **Sell Orders:** Execute when current price ≥ trigger price
+        - **News Requirement:** If enabled, buy orders also require positive news sentiment
+        - **Auto-refresh:** Orders checked every 3 seconds
+        
+        #### 7. **Error Handling**
+        - Invalid ticker → Show available stocks list
+        - Insufficient cash → Show current cash and required amount
+        - API unavailable → Show error message with instructions
+        - Market closed → Show base prices only
+        
+        ### 🔄 Agent vs Chatbot Comparison
+        
+        | Feature | Chatbot | Agent |
+        |---------|---------|-------|
+        | **Data Source** | Training data only | Real-time APIs |
+        | **Stock Prices** | Outdated/No data | Live simulated prices |
+        | **Trading Actions** | Cannot execute | Creates orders automatically |
+        | **Portfolio Info** | Cannot access | Fetches current portfolio |
+        | **Order Management** | No capability | Full order lifecycle |
+        | **News Sentiment** | Cannot check | Simulates sentiment analysis |
+        
+        ### 💡 Example Agent Workflow
+        
+        1. **User:** "Buy AAPL if price drops below $150"
+        2. **Agent:** 
+           - Detects trading command
+           - Parses: ticker=AAPL, trigger=$150, shares=1
+           - Validates ticker exists
+           - Checks current price via API
+           - Validates cash availability
+           - Creates paper trading order
+           - Returns: "✅ Order created! Will buy 1 share of AAPL when price ≤ $150.00"
+        3. **System:** Order appears in "Pending Orders" section
+        4. **System:** Auto-executes when price condition is met
+        """)
+    
     st.markdown("""
     **See the difference:** A chatbot can only respond from its training data, while an agent can use tools and APIs to fetch real-time information.
     
@@ -1286,13 +1406,13 @@ with paper_tab:
                         
                         if variation >= 0:
                             st.success(f"${current_price:.2f} (+${variation:.2f})")
-        else:
+                        else:
                             st.error(f"${current_price:.2f} (${variation:.2f})")
                         st.caption(f"Base: ${base_price:.2f}")
                 
                 st.caption(f"💡 Total {len(stocks_list)} stocks available. Prices refresh every 3 seconds with +/- $20 variations from base price.")
                 st.caption(f"📊 Last updated: {time.strftime('%H:%M:%S')}")
-        else:
+            else:
                 # Fallback to stocks list if prices unavailable
                 stocks_url = f"{DUMMY_STOCK_API_URL}/api/stocks"
                 stocks_response = requests.get(stocks_url, timeout=2)
@@ -1309,6 +1429,8 @@ with paper_tab:
                                 st.caption(f"{stock['name']}")
                                 st.caption(f"Base: ${stock['base_price']:.2f}")
                         st.warning("⚠️ Market is closed (both IN and US markets). Showing base prices only.")
+                    else:
+                        st.warning("Could not fetch stocks list from dummy API")
                 else:
                     st.warning("Could not fetch stocks list from dummy API")
         else:
@@ -1370,7 +1492,7 @@ with paper_tab:
                                 st.rerun()
                             except ValueError as e:
                                 st.error(f"❌ {str(e)}")
-        else:
+                    else:
                         error_msg = price_data.get('error', 'Unknown error')
                         if "not found" in error_msg.lower() or "invalid" in error_msg.lower():
                             st.error(f"❌ Invalid ticker: {buy_order_ticker}")
@@ -1379,7 +1501,6 @@ with paper_tab:
                             st.error(f"Could not fetch price for {buy_order_ticker}: {error_msg}")
             else:
                 st.warning("Please enter a stock ticker")
-    
     with order_tab2:
         st.markdown("### 📤 Create Sell Order")
         st.caption("Order will execute automatically when price rises to or above the trigger price")
@@ -1465,7 +1586,7 @@ with paper_tab:
                                 st.warning(f"Current: ${current_price:.2f} ⚠️")
                                 diff = current_price - order['trigger_price']
                                 st.caption(f"Close to trigger (${diff:.2f} above)")
-        else:
+                            else:
                                 st.write(f"Current: ${current_price:.2f}")
                                 diff = current_price - order['trigger_price']
                                 st.caption(f"Need ${diff:.2f} drop to trigger")
@@ -1539,7 +1660,7 @@ with paper_tab:
                             
                             st.success(f"✅ Order executed at ${execution_price:.2f}!")
                             st.rerun()
-        else:
+                        else:
                             st.error(f"Insufficient cash. Need ${total_cost:,.2f}")
                 
                 # Progress bar showing how close we are to trigger
@@ -1555,7 +1676,7 @@ with paper_tab:
                             news_data = check_news_sentiment(order['ticker'])
                             if news_data.get("is_positive"):
                                 st.success(f"📰 News: {news_data.get('headline', 'Positive sentiment')}")
-        else:
+                            else:
                                 st.warning(f"📰 News: {news_data.get('headline', 'Negative sentiment')} - Order blocked")
                 elif price_error:
                     st.warning(f"⚠️ Cannot fetch price for {order['ticker']}. Order will execute when price is available and ≤ ${order['trigger_price']:.2f}")
@@ -1579,7 +1700,7 @@ with paper_tab:
                 position_map[ticker] = []
             position_map[ticker].append(pos)
         
-        for pos_data in portfolio["positions"]:
+        for idx, pos_data in enumerate(portfolio["positions"]):
             ticker = pos_data['ticker']
             positions = position_map.get(ticker, [])
             
@@ -1611,17 +1732,19 @@ with paper_tab:
                         position_id = position.get("id")
                         available_shares = position.get("shares", 0)
                         
-                        if st.button("💰 Sell", key=f"sell_{position_id}", help=f"Sell all {available_shares} shares at current market price"):
+                        # Make key unique by including ticker and index
+                        unique_key = f"sell_{ticker}_{position_id}_{idx}"
+                        if st.button("💰 Sell", key=unique_key, help=f"Sell all {available_shares} shares at current market price"):
                             try:
                                 result = sell_position(position_id)
                                 st.success(f"✅ Sold {result['shares']} share(s) of {result['ticker']} at ${result['price']:.2f} for ${result['total']:,.2f}")
                                 st.rerun()
                             except ValueError as e:
                                 st.error(f"❌ {str(e)}")
+                    else:
+                        st.info("No positions")
                 
                 st.divider()
-        else:
-        st.info("No positions")
     
     st.divider()
     
@@ -1632,7 +1755,7 @@ with paper_tab:
         recent_history = st.session_state["paper_history"][-10:]
         for entry in reversed(recent_history):
             st.write(f"**{entry['type'].upper()}** {entry['shares']} {entry['ticker']} @ ${entry['price']:.2f} = ${entry['total']:,.2f} on {entry['date']}")
-        else:
+    else:
         st.info("No trading history yet")
     
     st.divider()
